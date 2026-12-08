@@ -1,0 +1,22 @@
+# Patient data and outputs must never be committed.
+data/*
+!data/README.md
+!data/LKinematics_Ref.npy
+!data/RKinematics_Ref.npy
+results/
+missing_analysis/
+missing_analysis_*
+*.png
+*.jpg
+*.npz
+*.h5
+*.csv
+*.xlsx
+*.sql
+*.pth
+*.joblib
+
+__pycache__/
+*.pyc
+.venv/
+.vscode/

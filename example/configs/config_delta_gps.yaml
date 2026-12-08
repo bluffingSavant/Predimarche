@@ -1,0 +1,179 @@
+######################### PROJECT PARAMS #########################
+seed: 99
+show_progress: True
+exp_name: unknown_trial
+save_model: False
+save_path: results/gait_classification
+data_path: data/npz_datasets/Updated_dataset.npz # Session dataset (.npz); see data/README.md for the expected arrays.
+# Run 1: mode=pretrain saves <save_path>/<trial_id>/encoder_{fold}.pth and stops.
+# Run 2: mode=finetune loads the matching fold files and trains with tabular data.
+# Set encoder_path to the directory containing the encoder_{fold}.pth files, or leave False.
+encoder_path: False
+mode: scratch # options: scratch, pretrain, finetune
+low: -1.6
+high: 1.6
+exclude_near_boundary: 0.0 # Set to a positive value (e.g. 0.2) to drop pairs whose deltaGPS is within that margin of the decision boundary.
+soft_labels: False
+objective: AUC
+######################### TRAINING PARAMS #########################
+nb_folds: 5
+unlimited_train: True
+min: 18
+max: 36
+batch_size: 16
+patience: 20
+filter_threshold: 3.5 # Threshold for outliers in dataset. The bigger, the lesser cycles categorized outliers.
+######################### PRETRAINING PARAMS #####################
+lr_pretrain: 2e-5
+n_epochs_pt: 300
+batch_size_pt: 128
+patience_pretrain: 20
+min_delta_pretrain: 0.0
+######################### SCHEDULER PARAMS #######################
+n_epochs: 80
+warmup_epochs: 0
+max_lrs:  [!ref <encoder_lr>, !ref <tabular_lr>, !ref <kin_film_lr>, !ref <tab_film_lr>, !ref <cls_lr>, !ref <reg_lr>]
+encoder_lr: 4e-5
+tabular_lr: 2e-6
+kin_film_lr: 1e-5
+tab_film_lr: 1e-5
+cls_lr: 2e-4
+reg_lr: 4e-2
+######################## TABULAR HANDLING PARAMS ########################
+# Categories are: "force", "ROM", "STP", "fonctionnel", "spasticity", "metadata"
+tabular_include_categories: 63 # which categories of tabular data to include (from TABULAR_KEY_CATEGORY_PATTERNS)
+missing_threshold: 1.0
+compute_tabular_importance: False
+plot_missing_analysis: True
+feature_mode: hybrid # kinematics_only, hybrid, or tabular_only
+tabular_data: 2 # 0 disables tabular data; 1 or 2 selects tabular feature layout
+naive_concat: False
+kin_only_then_tabular: False
+########################## MODEL PARAMS #########################
+condition: True
+augment: True
+C: 9
+num_classes: 2
+hidden_dim: 128
+dropout: 0.2
+########################## LOSS PARAMS #########################
+loss_fn_reg: !new:utils.loss_utils.ZeroDistLoss   #ZeroDistLoss #GaussianNLLLoss
+    loss: mse
+    alpha:     0.8 #  1.5
+    lambda_q:  0.0 #  0.5
+    lambda_asym: 0.0 #1.2
+loss_fn: !new:utils.loss_utils.CORALLoss #FocalLoss #CORALLoss #OrdinalCrossEntropyLoss
+    weight_ce: !new:torch.Tensor
+        data:  !ref <weights>
+    num_classes: !ref <num_classes>
+criterions: {cls: !ref <loss_fn>, reg: !ref <loss_fn_reg>}
+weights: !apply:speechbrain.utils.hparams.choice
+  value: !ref <num_classes>
+  choices:
+    2: [1.,1.]
+    3: [1,1.0,1.1]
+    default: [0.33,0.16,0.5]
+w_cls: 1.0
+w_reg: 0.0
+loss_weights:
+  cls: !ref <w_cls>
+  reg: !ref <w_reg>
+########################## MODEL CLASSES #########################
+# Data Encoder class
+d_tab: 32
+tab_encoder: !new:example.models.tabular_encoding.TabularEncoder #TabularBaseline #TabularEncoder #TabularMLPMeanBaseline
+    d_model: !ref <hidden_dim>
+    d_tab: !ref <d_tab>
+    augment: True
+    mask_prob: 0.1
+    dropout: 0.15    
+    nhead: 2
+    num_layers: 1
+    mode: repeat
+
+
+run_lstm_diagnostics: True
+My_encoder: !new:example.models.kinematics_encoding.DataEncoderCNN #CNNBaseline #LSTMBaseline
+    d_model: !ref <hidden_dim>
+    dropout: !ref <dropout>
+    nhead: 4
+    num_layers: 2
+    k1: 23
+    k2: 21
+    k3: 19
+encoder: !new:example.models.kinematics_encoding.DataEncoderLSTM
+    d_model: !ref <hidden_dim>
+    dropout: !ref <dropout>
+#encoder: !new:example.models.kinematics_encoding.LSTMBaseline
+#    dropout: !ref <dropout>
+#    d_model: !ref <hidden_dim>
+
+
+film_condition: !new:example.models.film_module.FiLMLayer
+    d_model: !ref <hidden_dim>
+tabular_film_module: !new:example.models.film_module.FiLMLayer
+    d_model: !ref <hidden_dim>
+# Classifier class
+model_cls: !new:example.models.cls_head.SimpleClassifierHead #GatedFusion #SimpleClassifierHead #ClassifierHead
+    d_model: !ref <hidden_dim>
+    tabular: !ref <tabular_data>
+    #num_layers: 2
+
+# Regressor class
+model_reg: !new:example.models.reg_head.RegressorHead #TransformerRegressor #RegressionHead
+    d_model: !ref <hidden_dim>
+    tabular: !ref <tabular_data>
+    #num_layers: 2
+
+models:
+  encoder: !ref <encoder>
+  tab_encoder: !ref <tab_encoder>
+  film_condition: !ref <film_condition> 
+  tabular_film_module: !ref <tabular_film_module> 
+  cls: !ref <model_cls>
+  reg: !ref <model_reg>
+
+######################### Augmentation PARAMS #########################
+to_apply: !apply:numpy.random.randint
+    low: 0
+    high: 5
+    size: 3
+augmentations: 
+  0: !name:utils.data_augmentation.smooth_noise
+      noise_std: 0.1
+      smooth_sigma: 5.0
+  1: !name:utils.data_augmentation.small_angle_offset
+      max_offset: 0.1
+  2: !name:utils.data_augmentation.scaling
+      sigma: 0.1
+  3: !name:utils.data_augmentation.time_warp
+      max_warp: 0.1
+  4: !name:utils.data_augmentation.cycle_mixup
+      alpha: 0.1
+  5: !name:utils.data_augmentation.random_mask
+      channel_mask_prob: 0.1
+      timestep_mask_prob: 0.1
+      chunk_size: 5
+      cycle_mask_prob: 0.1
+  
+########################## METRICS PARAMS #########################
+metrics_cls: !apply:speechbrain.utils.hparams.choice 
+    value: !ref <soft_labels>
+    choices: # delta_t_fourier_k + 47 (per side) + 11 (base) + 1 (traitement) --> base has 7 with more than 50% missing
+      False: !ref <hard_cls> # no tabular data
+      True:  !ref <soft_cls> # 46 + 4
+  
+metrics_reg:
+  rmse: !name:utils.metric_utils.rmse
+
+  
+hard_cls:
+  balanced_acc: !name:sklearn.metrics.balanced_accuracy_score
+  f1_weighted: !name:sklearn.metrics.f1_score
+    average: macro 
+  f1_per_class: !name:utils.metric_utils.f1_score_per_class
+soft_cls:
+  balanced_acc: !name:utils.metric_utils.soft_balanced_accuracy
+  f1_weighted: !name:utils.metric_utils.soft_f1
+  f1_per_class: !name:utils.metric_utils.soft_f1_per_class
+  #brier_score: !name:sklearn.metrics.brier_score_loss
