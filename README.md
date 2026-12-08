@@ -44,7 +44,7 @@ python -m pip install -r requirements.txt
 
 ## Data
 
-The clinical data cannot be shared: it contains health data of patients followed at [institution]. [Data access statement: e.g. available from the corresponding author on reasonable request and with approval of …]
+The clinical data cannot be shared: it contains health data of patients followed at University Hospital of Brest, France.
 
 `data/README.md` describes the input file the code expects, so the code can be run on another dataset in the same format.
 
