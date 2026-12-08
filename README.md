@@ -2,7 +2,7 @@
 
 Code for training the model that predicts the change in Gait Profile Score (ΔGPS) between two clinical gait analyses, as described in:
 
-> *[Authors]. [Title]. [Journal], [Year]. DOI: [doi]*
+> *[submitted to IEEE TNSRE]*
 
 The model reads the kinematic gait cycles (and, optionally, the clinical examination) of a first session and predicts whether the GPS will improve at a follow-up session 18 to 36 months later.
 
